@@ -47,7 +47,8 @@ public final class UrlStatistics {
             List<HourlyCount> hourlyClicks,
             List<LabelCount> topReferers,
             List<LabelCount> devices,
-            List<LabelCount> browsers
+            List<LabelCount> browsers,
+            List<LabelCount> operatingSystems
     ) {}
 
     public record UrlListItem(

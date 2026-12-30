@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bảng điều khiển — MiniLink</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="<%= ctx %>/assets/css/app.css?v=8" rel="stylesheet">
+  <link href="<%= ctx %>/assets/css/app.css?v=10" rel="stylesheet">
 </head>
 <body data-ctx="<%= ctx %>">
 
@@ -21,6 +21,7 @@
       <button id="openTagsBtn" type="button" class="btn btn-sm btn-light border px-3 rounded-3">Quản lý thẻ</button>
       <a class="btn btn-sm btn-light border px-3 rounded-3" href="<%= ctx %>/home">+ Tạo liên kết mới</a>
       <button id="refreshBtn" type="button" class="btn btn-sm btn-ml px-3">Làm mới</button>
+      <button id="adminTokenBtn" type="button" class="btn btn-sm btn-light border px-3 rounded-3">Token</button>
     </div>
   </div>
 </nav>
@@ -60,40 +61,36 @@
     <div class="col-6 col-md-4 col-lg-2"><div class="ml-card ml-kpi p-3 h-100"><div class="ml-kpi-label">Hôm nay</div><div id="kpiToday" class="ml-kpi-value">-</div></div></div>
   </div>
 
-  <!-- Hiệu năng hệ thống (nằm gọn trong 1 card có chip thu gọn/mở rộng) -->
-    <section class="ml-card p-3 px-4 mb-4">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-          <span class="fw-semibold small text-dark">Hiệu năng hệ thống</span>
-          <span class="badge text-bg-light border fw-normal text-secondary">Redis &amp; Ghi log nền</span>
-        </div>
-        <button class="ml-perf-chip" type="button" data-bs-toggle="collapse" data-bs-target="#sysPerfPanel"
-                aria-expanded="false" aria-controls="sysPerfPanel">
-          <span class="ml-dot"></span>
-          <span>Xem chi tiết</span>
-          <span class="ml-chevron">▾</span>
-        </button>
+  <!-- Hiệu năng hệ thống (Expand/Collapse phẳng) -->
+  <section class="ml-card p-3 px-4 mb-4">
+    <button class="ml-collapse-row" type="button" data-bs-toggle="collapse" data-bs-target="#sysPerfPanel"
+            aria-expanded="false" aria-controls="sysPerfPanel">
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="fw-semibold small text-dark ml-collapse-label">Hiệu năng hệ thống</span>
+        <span class="badge text-bg-light border fw-normal text-secondary">Redis &amp; Ghi log nền</span>
       </div>
+      <span class="ml-collapse-arrow" aria-hidden="true">▾</span>
+    </button>
 
-      <div class="collapse mt-3 pt-3 border-top" id="sysPerfPanel">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-2">
-          <div class="d-flex align-items-center gap-3 flex-wrap small text-secondary">
-            <span>Tỷ lệ trúng đệm: <strong id="cacheRateText" class="text-primary">-</strong></span>
-            <span>Trúng: <strong id="cacheHitText">-</strong></span>
-            <span>Trượt: <strong id="cacheMissText">-</strong></span>
-            <span>Hàng đợi chờ: <strong id="queuePendingText">-</strong></span>
-            <span>Luồng đang chạy: <strong id="activeThreadsText">-</strong></span>
-            <span>Bị từ chối: <strong id="cacheRejectedText">-</strong></span>
-          </div>
-          <div class="progress flex-grow-1" style="max-width: 220px; height: 8px;">
-            <div id="cacheProgress" class="progress-bar" style="width: 0%; background-color: var(--ml-primary);"></div>
-          </div>
+    <div class="collapse mt-3 pt-3 border-top" id="sysPerfPanel">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-2">
+        <div class="d-flex align-items-center gap-3 flex-wrap small text-secondary">
+          <span>Tỷ lệ trúng đệm: <strong id="cacheRateText" class="text-primary">-</strong></span>
+          <span>Trúng: <strong id="cacheHitText">-</strong></span>
+          <span>Trượt: <strong id="cacheMissText">-</strong></span>
+          <span>Hàng đợi chờ: <strong id="queuePendingText">-</strong></span>
+          <span>Luồng đang chạy: <strong id="activeThreadsText">-</strong></span>
+          <span>Bị từ chối: <strong id="cacheRejectedText">-</strong></span>
         </div>
-        <div class="small text-muted">
-          Chỉ số lưu trong RAM ứng dụng. Lượt click ghi bất đồng bộ vào MySQL nên có thể trễ vài giây.
+        <div class="progress flex-grow-1" style="max-width: 220px; height: 8px;">
+          <div id="cacheProgress" class="progress-bar" style="width: 0%; background-color: var(--ml-primary);"></div>
         </div>
       </div>
-    </section>
+      <div class="small text-muted">
+        Chỉ số lưu trong RAM ứng dụng. Lượt click ghi bất đồng bộ vào MySQL nên có thể trễ vài giây.
+      </div>
+    </div>
+  </section>
 
   <!-- Biểu đồ -->
   <div class="row g-3 mb-4">
@@ -231,14 +228,30 @@
           </div>
         </div>
 
-        <div class="row g-3 pt-2 border-top">
-          <div class="col-md-6">
-            <div class="small fw-semibold mb-2">Thiết bị (tối đa 2.000 lượt gần nhất)</div>
-            <ul id="dDevices" class="list-group list-group-flush small"></ul>
-          </div>
-          <div class="col-md-6">
-            <div class="small fw-semibold mb-2">Trình duyệt (tối đa 2.000 lượt gần nhất)</div>
-            <ul id="dBrowsers" class="list-group list-group-flush small"></ul>
+        <!-- Thiết bị + Expand/Collapse OS & Trình duyệt -->
+        <div class="pt-3 border-top">
+          <div class="small fw-semibold mb-2">Thiết bị (tối đa 2.000 lượt gần nhất)</div>
+          <div id="dDevicesBars" class="row g-2 text-center mb-3"></div>
+
+          <div class="border rounded-3 px-3 py-2">
+            <button class="ml-collapse-row" type="button"
+                    data-bs-toggle="collapse" data-bs-target="#deviceOsDetailCollapse"
+                    aria-expanded="false" aria-controls="deviceOsDetailCollapse">
+              <span class="small fw-semibold text-dark ml-collapse-label">Hệ điều hành &amp; Trình duyệt</span>
+              <span class="ml-collapse-arrow" aria-hidden="true">▾</span>
+            </button>
+            <div class="collapse pt-3 mt-2 border-top" id="deviceOsDetailCollapse">
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <div class="small fw-semibold mb-2">Hệ điều hành</div>
+                  <div id="dOsBars" class="d-flex flex-column gap-2 small"></div>
+                </div>
+                <div class="col-md-6">
+                  <div class="small fw-semibold mb-2">Trình duyệt</div>
+                  <div id="dBrowserBars" class="d-flex flex-column gap-2 small"></div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -374,10 +387,33 @@
   </div>
 </div>
 
+<!-- Modal nhập Admin Token -->
+<div class="modal fade" id="adminTokenModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-sm modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header border-bottom-0 pb-0">
+        <h5 class="modal-title fw-bold fs-6">Xác thực Admin Token</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <form id="adminTokenForm" class="modal-body pt-3">
+        <label for="adminTokenInput" class="form-label small text-secondary">
+          Nhập giá trị biến <code>ADMIN_TOKEN</code> đã đặt trên Render (để trống để xóa).
+        </label>
+        <input id="adminTokenInput" type="password" class="form-control form-control-sm mb-3"
+               placeholder="Dán token bí mật..." autocomplete="off">
+        <div class="d-flex justify-content-end gap-2">
+          <button type="button" id="clearTokenBtn" class="btn btn-sm btn-light border px-3 rounded-3">Xóa</button>
+          <button type="submit" class="btn btn-sm btn-ml px-3">Lưu token</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <div id="toastWrap" class="ml-toast-wrap" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="<%= ctx %>/assets/js/dashboard.js?v=8"></script>
+<script src="<%= ctx %>/assets/js/dashboard.js?v=10"></script>
 </body>
 </html>

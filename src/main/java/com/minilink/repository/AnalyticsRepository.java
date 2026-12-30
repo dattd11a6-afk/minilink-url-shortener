@@ -251,6 +251,7 @@ public class AnalyticsRepository {
 
             Map<String, Long> deviceMap = new LinkedHashMap<>();
             Map<String, Long> browserMap = new LinkedHashMap<>();
+            Map<String, Long> osMap = new LinkedHashMap<>();
             try (PreparedStatement ps = conn.prepareStatement(uaSql)) {
                 ps.setLong(1, urlId);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -267,7 +268,8 @@ public class AnalyticsRepository {
                     total, uniq, c24h, c7d, c30d,
                     daily, hourly, referers,
                     toSortedLabels(deviceMap),
-                    toSortedLabels(browserMap)
+                    toSortedLabels(browserMap),
+                    toSortedLabels(osMap)
             ));
         }
     }
@@ -492,6 +494,17 @@ public class AnalyticsRepository {
         if (ua.contains("chrome/") || ua.contains("crios/")) return "Chrome";
         if (ua.contains("firefox/") || ua.contains("fxios/")) return "Firefox";
         if (ua.contains("safari/")) return "Safari";
+        return "Khác";
+    }
+
+    private String detectOs(String userAgent) {
+        if (userAgent == null || userAgent.isBlank()) return "Không xác định";
+        String ua = userAgent.toLowerCase();
+        if (ua.contains("windows")) return "Windows";
+        if (ua.contains("android")) return "Android";
+        if (ua.contains("iphone") || ua.contains("ipad") || ua.contains("ipod")) return "iOS";
+        if (ua.contains("mac os x") || ua.contains("macintosh")) return "macOS";
+        if (ua.contains("linux")) return "Linux";
         return "Khác";
     }
 

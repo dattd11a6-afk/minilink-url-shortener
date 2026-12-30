@@ -79,6 +79,7 @@
         </div>
         <div class="d-flex gap-2 flex-shrink-0">
           <button id="copyResultBtn" type="button" class="btn btn-ml btn-sm px-3">Sao chép</button>
+
           <a id="openResultBtn" href="#" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm px-3 rounded-3">Mở thử</a>
         </div>
       </div>

@@ -14,12 +14,14 @@ let customStart = '';
 let customEnd = '';
 let currentRows = [];
 let selectedCodes = new Set();
-let activeDetail = { shortUrl: '', originalUrl: '' };
+let activeDetail = { code: '', shortUrl: '', originalUrl: '' };
 let pendingConfirmAction = null;
 
 const detailModal = new bootstrap.Modal(document.getElementById('detailModal'));
 const editModal = new bootstrap.Modal(document.getElementById('editModal'));
 const confirmModal = new bootstrap.Modal(document.getElementById('confirmModal'));
+const qrModal = new bootstrap.Modal(document.getElementById('qrModal'));
+const tagsModal = new bootstrap.Modal(document.getElementById('tagsModal'));
 
 document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
 
@@ -57,6 +59,55 @@ function showToast(msg, type = 'success') {
   document.getElementById('toastWrap').appendChild(el);
   setTimeout(() => el.remove(), 3000);
 }
+
+// ===== Admin Token (tự gửi X-Admin-Token khi đã lưu) =====
+function getAdminToken() {
+  return localStorage.getItem('ml_admin_token') || '';
+}
+
+function updateTokenBtnUI() {
+  const btn = document.getElementById('adminTokenBtn');
+  if (!btn) return;
+  btn.textContent = getAdminToken() ? 'Token ✓' : 'Token';
+}
+
+function authFetch(url, options = {}) {
+  const token = getAdminToken();
+  const headers = Object.assign({}, options.headers || {});
+  if (token) headers['X-Admin-Token'] = token;
+  return fetch(url, Object.assign({}, options, { headers }));
+}
+
+const adminTokenModal = new bootstrap.Modal(document.getElementById('adminTokenModal'));
+
+document.getElementById('adminTokenBtn')?.addEventListener('click', () => {
+  document.getElementById('adminTokenInput').value = getAdminToken();
+  adminTokenModal.show();
+});
+
+document.getElementById('adminTokenForm')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const val = document.getElementById('adminTokenInput').value.trim();
+  if (val) {
+    localStorage.setItem('ml_admin_token', val);
+    showToast('Đã lưu Admin Token');
+  } else {
+    localStorage.removeItem('ml_admin_token');
+    showToast('Đã xóa Admin Token');
+  }
+  updateTokenBtnUI();
+  adminTokenModal.hide();
+  syncAll();
+});
+
+document.getElementById('clearTokenBtn')?.addEventListener('click', () => {
+  document.getElementById('adminTokenInput').value = '';
+  localStorage.removeItem('ml_admin_token');
+  updateTokenBtnUI();
+  adminTokenModal.hide();
+  showToast('Đã xóa Admin Token');
+  syncAll();
+});
 
 function openConfirm(title, body, btnLabel, onOk) {
   document.getElementById('confirmTitle').textContent = title;
@@ -96,7 +147,7 @@ async function copyText(text, msg = 'Đã sao chép liên kết!') {
 // ===== Tải số liệu Hiệu năng & Bộ đếm =====
 async function loadCacheStats() {
   try {
-    const res = await fetch(`${CTX}/api/analytics/cache`);
+    const res = await authFetch(`${CTX}/api/analytics/cache`);
     if (!res.ok) throw new Error();
     const c = await res.json();
     document.getElementById('cacheRateText').textContent = `${c.hitRate}%`;
@@ -113,7 +164,7 @@ async function loadCacheStats() {
 
 async function loadCounts() {
   try {
-    const res = await fetch(`${CTX}/api/analytics/counts`);
+    const res = await authFetch(`${CTX}/api/analytics/counts`);
     if (!res.ok) throw new Error();
     const c = await res.json();
     document.getElementById('cntAll').textContent = `(${c.all})`;
@@ -132,7 +183,11 @@ async function loadOverview() {
       qs.set('start', customStart);
       qs.set('end', customEnd);
     }
-    const res = await fetch(`${CTX}/api/analytics/overview?${qs}`);
+    const res = await authFetch(`${CTX}/api/analytics/overview?${qs}`);
+    if (res.status === 401) {
+      showToast('Thiếu hoặc sai ADMIN_TOKEN — bấm nút Token để nhập', 'danger');
+      return;
+    }
     if (!res.ok) throw new Error();
     const d = await res.json();
 
@@ -213,7 +268,7 @@ async function loadOverview() {
       }
     });
 
-    // Biểu đồ cột: Top 5 URL nổi bật (mỗi URL 1 màu + chú thích riêng bên phải bấm ẩn/hiện được)
+    // Biểu đồ cột: Top 5 URL nổi bật
     const topItems = d.topUrls || [];
     const topLabels = topItems.map(x => `/s/${x.shortCode}`);
     const topColors = topItems.map((_, i) => TOP_COLORS[i % TOP_COLORS.length]);
@@ -311,7 +366,11 @@ async function loadUrls(page = 1) {
       sort: currentSort,
       q: query
     });
-    const res = await fetch(`${CTX}/api/analytics/urls?${qs}`);
+    const res = await authFetch(`${CTX}/api/analytics/urls?${qs}`);
+    if (res.status === 401) {
+      tbody.innerHTML = `<tr><td colspan="8" class="ml-empty text-danger">Thiếu hoặc sai ADMIN_TOKEN. Bấm nút <strong>Token</strong> trên thanh menu để nhập.</td></tr>`;
+      return;
+    }
     if (!res.ok) throw new Error();
     const data = await res.json();
     currentRows = data.items || [];
@@ -418,7 +477,7 @@ async function runBulk(action) {
     action === 'hard_delete' ? 'Dữ liệu và lịch sử click sẽ bị xóa vĩnh viễn.' : 'Thao tác sẽ áp dụng cho toàn bộ liên kết đã chọn.',
     labelMap[action],
     async () => {
-      const res = await fetch(`${CTX}/api/analytics/bulk`, {
+      const res = await authFetch(`${CTX}/api/analytics/bulk`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, codes })
@@ -488,7 +547,7 @@ async function openEdit(code) {
   await loadTags();
   let assigned = [];
   try {
-    const res = await fetch(`${CTX}/api/tags?code=${encodeURIComponent(code)}`);
+    const res = await authFetch(`${CTX}/api/tags?code=${encodeURIComponent(code)}`);
     if (res.ok) assigned = await res.json();
   } catch {}
   const set = new Set(assigned);
@@ -518,7 +577,7 @@ document.getElementById('editForm').addEventListener('submit', async (e) => {
   const tagIds = Array.from(document.querySelectorAll('.edit-tag-cb:checked')).map(cb => Number(cb.value));
 
   try {
-    const res = await fetch(`${CTX}/api/analytics/url`, {
+    const res = await authFetch(`${CTX}/api/analytics/url`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -530,7 +589,7 @@ document.getElementById('editForm').addEventListener('submit', async (e) => {
     }
 
     // Lưu gán thẻ ngay sau khi đổi alias thành công
-    await fetch(`${CTX}/api/tags/assign`, {
+    await authFetch(`${CTX}/api/tags/assign`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code: data.shortCode, tagIds })
@@ -546,7 +605,7 @@ document.getElementById('editForm').addEventListener('submit', async (e) => {
   }
 });
 
-// ===== Modal Chi tiết Thống kê (M5) =====
+// ===== Render Referer + % Thiết bị, Hệ điều hành, Trình duyệt =====
 function renderLabelList(elId, items, emptyText) {
   const el = document.getElementById(elId);
   if (!el) return;
@@ -559,22 +618,63 @@ function renderLabelList(elId, items, emptyText) {
     : `<li class="list-group-item px-0 text-muted">${emptyText}</li>`;
 }
 
+function renderDeviceCards(elId, items) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const total = (items || []).reduce((sum, x) => sum + (x.count || 0), 0);
+  if (!total) {
+    el.innerHTML = `<div class="col-12 small text-muted text-start">Chưa có dữ liệu thiết bị</div>`;
+    return;
+  }
+  el.innerHTML = items.map(x => {
+    const pct = Math.round((x.count / total) * 100);
+    return `
+      <div class="col-4">
+        <div class="border rounded-3 p-2 h-100">
+          <div class="fw-bold fs-5 text-primary">${pct}%</div>
+          <div class="small fw-medium">${esc(x.label)}</div>
+          <div class="small text-muted">${x.count} click</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderPercentBars(elId, items, emptyText) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const total = (items || []).reduce((sum, x) => sum + (x.count || 0), 0);
+  if (!total) {
+    el.innerHTML = `<div class="text-muted">${emptyText}</div>`;
+    return;
+  }
+  el.innerHTML = items.map(x => {
+    const pct = Math.round((x.count / total) * 100);
+    return `
+      <div>
+        <div class="d-flex justify-content-between mb-1">
+          <span class="text-truncate me-2">${esc(x.label)}</span>
+          <span class="fw-semibold text-nowrap">${pct}% (${x.count})</span>
+        </div>
+        <div class="progress" style="height: 7px;">
+          <div class="progress-bar" style="width:${pct}%; background-color:#4f46e5;"></div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ===== Modal Chi tiết Thống kê (M5) =====
 async function openDetail(code) {
   try {
-    const res = await fetch(`${CTX}/api/analytics/url?code=${encodeURIComponent(code)}`);
+    const res = await authFetch(`${CTX}/api/analytics/url?code=${encodeURIComponent(code)}`);
     if (!res.ok) throw new Error();
     const d = await res.json();
 
-    activeDetail = { shortUrl: shortUrlFor(d.shortCode), originalUrl: d.originalUrl };
+    activeDetail = { code: d.shortCode, shortUrl: shortUrlFor(d.shortCode), originalUrl: d.originalUrl };
+
     document.getElementById('detailTitle').textContent = `/s/${d.shortCode}`;
     const origEl = document.getElementById('detailOrig');
     origEl.textContent = d.originalUrl;
     origEl.title = d.originalUrl;
-
-    const exportClicksLink = document.getElementById('exportClicksCsvLink');
-    if (exportClicksLink) {
-      exportClicksLink.href = `${CTX}/api/analytics/url-clicks?code=${encodeURIComponent(d.shortCode)}`;
-    }
 
     document.getElementById('dTotal').textContent = d.totalClicks;
     document.getElementById('dUnique').textContent = d.uniqueClicks;
@@ -583,8 +683,9 @@ async function openDetail(code) {
     document.getElementById('d30d').textContent = d.clicks30d;
 
     renderLabelList('dReferers', d.topReferers, 'Chưa có lượt truy cập');
-    renderLabelList('dDevices', d.devices, 'Chưa có dữ liệu thiết bị');
-    renderLabelList('dBrowsers', d.browsers, 'Chưa có dữ liệu trình duyệt');
+    renderDeviceCards('dDevicesBars', d.devices);
+    renderPercentBars('dOsBars', d.operatingSystems, 'Chưa có dữ liệu hệ điều hành');
+    renderPercentBars('dBrowserBars', d.browsers, 'Chưa có dữ liệu trình duyệt');
 
     const daily = d.dailyClicks || [];
     const wrap = document.getElementById('detailChartWrap');
@@ -697,7 +798,7 @@ async function exportCsv() {
   try {
     const query = document.getElementById('searchInput').value.trim();
     const qs = new URLSearchParams({ page: 1, size: 500, status: statusFilter, sort: currentSort, q: query });
-    const res = await fetch(`${CTX}/api/analytics/urls?${qs}`);
+    const res = await authFetch(`${CTX}/api/analytics/urls?${qs}`);
     if (!res.ok) throw new Error();
     const data = await res.json();
     downloadCsv(data.items || [], `minilink-urls-${new Date().toISOString().slice(0, 10)}.csv`);
@@ -706,9 +807,26 @@ async function exportCsv() {
   }
 }
 
+// Chặn điều hướng mặc định để gửi kèm X-Admin-Token khi tải CSV lịch sử click
+document.getElementById('exportClicksCsvLink')?.addEventListener('click', async (e) => {
+  e.preventDefault();
+  if (!activeDetail.code) return;
+  try {
+    const res = await authFetch(`${CTX}/api/analytics/url-clicks?code=${encodeURIComponent(activeDetail.code)}`);
+    if (!res.ok) throw new Error();
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `minilink-clicks-${activeDetail.code}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast('Đã xuất lịch sử click!');
+  } catch {
+    showToast('Xuất CSV lịch sử click thất bại', 'danger');
+  }
+});
+
 // ===== M6: QR Code & Quản lý Thẻ =====
-const qrModal = new bootstrap.Modal(document.getElementById('qrModal'));
-const tagsModal = new bootstrap.Modal(document.getElementById('tagsModal'));
 let activeQrCode = '';
 let allTags = [];
 
@@ -732,7 +850,7 @@ function openQrModal(code) {
 
 async function loadTags() {
   try {
-    const res = await fetch(`${CTX}/api/tags`);
+    const res = await authFetch(`${CTX}/api/tags`);
     if (!res.ok) throw new Error();
     allTags = await res.json();
     const list = document.getElementById('tagsManageList');
@@ -775,7 +893,7 @@ document.getElementById('createTagForm').addEventListener('submit', async (e) =>
   const name = document.getElementById('newTagName').value.trim();
   const color = document.getElementById('newTagColor').value;
   if (!name) return;
-  const res = await fetch(`${CTX}/api/tags`, {
+  const res = await authFetch(`${CTX}/api/tags`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, color })
@@ -790,7 +908,7 @@ document.getElementById('createTagForm').addEventListener('submit', async (e) =>
 document.getElementById('tagsManageList').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-del-tag]');
   if (!btn) return;
-  const res = await fetch(`${CTX}/api/tags?id=${btn.dataset.delTag}`, { method: 'DELETE' });
+  const res = await authFetch(`${CTX}/api/tags?id=${btn.dataset.delTag}`, { method: 'DELETE' });
   if (res.ok) { showToast('Đã xóa thẻ'); loadTags(); }
   else showToast('Xóa thẻ thất bại', 'danger');
 });
@@ -826,22 +944,22 @@ document.getElementById('urlsBody').addEventListener('click', async (e) => {
     else if (action === 'detail') openDetail(code);
     else if (action === 'edit') openEdit(code);
     else if (action === 'toggle') {
-      const res = await fetch(`${CTX}/api/analytics/toggle?code=${encodeURIComponent(code)}`, { method: 'POST' });
+      const res = await authFetch(`${CTX}/api/analytics/toggle?code=${encodeURIComponent(code)}`, { method: 'POST' });
       if (res.ok) { showToast(`Đã cập nhật /s/${code}`); syncAll(); }
       else showToast('Không thể cập nhật trạng thái', 'danger');
     } else if (action === 'restore') {
-      const res = await fetch(`${CTX}/api/analytics/restore?code=${encodeURIComponent(code)}`, { method: 'POST' });
+      const res = await authFetch(`${CTX}/api/analytics/restore?code=${encodeURIComponent(code)}`, { method: 'POST' });
       if (res.ok) { showToast(`Đã khôi phục /s/${code}`); syncAll(); }
       else showToast('Khôi phục thất bại', 'danger');
     } else if (action === 'trash') {
       openConfirm('Chuyển vào thùng rác?', `/s/${code} sẽ tạm ngừng hoạt động và có thể khôi phục trong Thùng rác.`, 'Chuyển vào thùng rác', async () => {
-        const res = await fetch(`${CTX}/api/analytics/urls?code=${encodeURIComponent(code)}`, { method: 'DELETE' });
+        const res = await authFetch(`${CTX}/api/analytics/urls?code=${encodeURIComponent(code)}`, { method: 'DELETE' });
         if (res.ok) { selectedCodes.delete(code); showToast(`Đã chuyển /s/${code} vào thùng rác`); syncAll(); }
         else showToast('Xóa mềm thất bại', 'danger');
       });
     } else if (action === 'hard_delete') {
       openConfirm('Xóa vĩnh viễn?', `/s/${code} và toàn bộ lịch sử click sẽ mất vĩnh viễn.`, 'Xóa vĩnh viễn', async () => {
-        const res = await fetch(`${CTX}/api/analytics/urls?code=${encodeURIComponent(code)}&permanent=true`, { method: 'DELETE' });
+        const res = await authFetch(`${CTX}/api/analytics/urls?code=${encodeURIComponent(code)}&permanent=true`, { method: 'DELETE' });
         if (res.ok) { selectedCodes.delete(code); showToast(`Đã xóa vĩnh viễn /s/${code}`); syncAll(); }
         else showToast('Xóa vĩnh viễn thất bại', 'danger');
       });
@@ -914,6 +1032,7 @@ setInterval(() => {
 }, AUTO_REFRESH_MS);
 
 // Khởi chạy lần đầu
+updateTokenBtnUI();
 syncAll();
 loadTags();
 
