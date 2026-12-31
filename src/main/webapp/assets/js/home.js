@@ -1,9 +1,37 @@
 const CTX = document.body.dataset.ctx || '';
+const HISTORY_KEY = 'ml_recent_links';
+const MAX_HISTORY = 10;
 
 function esc(str) {
   return String(str ?? '').replace(/[&<>"']/g, s => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[s]));
+}
+
+function getAdminToken() {
+  return localStorage.getItem('ml_admin_token') || '';
+}
+
+function authFetch(url, options = {}) {
+  const token = getAdminToken();
+  const headers = Object.assign({}, options.headers || {});
+  if (token) headers['X-Admin-Token'] = token;
+  return fetch(url, Object.assign({}, options, { headers }));
+}
+
+function getLocalHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalHistory(item) {
+  const list = getLocalHistory().filter(x => x.shortCode !== item.shortCode);
+  list.unshift(item);
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, MAX_HISTORY)));
 }
 
 function showToast(msg, type = 'success') {
@@ -31,36 +59,51 @@ function shortUrlFor(code) {
   return `${window.location.origin}${CTX}/s/${code}`;
 }
 
+function renderRecentRows(rows, isLocal = false) {
+  const tbody = document.getElementById('recentBody');
+  if (!tbody) return;
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="4" class="ml-empty">Chưa có liên kết nào. Hãy tạo liên kết đầu tiên phía trên!</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(u => {
+    const sUrl = u.shortUrl || shortUrlFor(u.shortCode);
+    const clicksCell = isLocal ? '—' : u.totalClicks;
+    return `
+      <tr data-code="${esc(u.shortCode)}">
+        <td><a class="ml-short-link" href="${esc(sUrl)}" target="_blank" rel="noopener">/s/${esc(u.shortCode)}</a></td>
+        <td><div class="ml-truncate small text-secondary" title="${esc(u.originalUrl)}">${esc(u.originalUrl)}</div></td>
+        <td class="text-end fw-semibold">${clicksCell}</td>
+        <td class="text-end">
+          <button type="button" class="ml-btn-action ml-btn-copy" data-copy="${esc(sUrl)}">Sao chép</button>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
 async function loadRecent() {
   const tbody = document.getElementById('recentBody');
   if (!tbody) return;
 
-  try {
-    const res = await fetch(`${CTX}/api/analytics/urls?page=1&size=5`);
-    if (!res.ok) throw new Error();
-    const data = await res.json();
-    const rows = Array.isArray(data) ? data : (data.items || []);
-
-    if (!rows.length) {
-      tbody.innerHTML = `<tr><td colspan="4" class="ml-empty">Chưa có liên kết nào. Hãy tạo liên kết đầu tiên phía trên!</td></tr>`;
-      return;
+  // Có token Admin thì ưu tiên lấy từ server để hiện số click thật
+  if (getAdminToken()) {
+    try {
+      const res = await authFetch(`${CTX}/api/analytics/urls?page=1&size=5`);
+      if (res.ok) {
+        const data = await res.json();
+        const rows = Array.isArray(data) ? data : (data.items || []);
+        renderRecentRows(rows, false);
+        return;
+      }
+    } catch {
+      // Lỗi mạng thì tự rơi về lịch sử local bên dưới
     }
-
-    tbody.innerHTML = rows.map(u => {
-      const sUrl = shortUrlFor(u.shortCode);
-      return `
-        <tr data-code="${esc(u.shortCode)}">
-          <td><a class="ml-short-link" href="${esc(sUrl)}" target="_blank" rel="noopener">/s/${esc(u.shortCode)}</a></td>
-          <td><div class="ml-truncate small text-secondary" title="${esc(u.originalUrl)}">${esc(u.originalUrl)}</div></td>
-          <td class="text-end fw-semibold">${u.totalClicks}</td>
-          <td class="text-end">
-            <button type="button" class="ml-btn-action ml-btn-copy" data-copy="${esc(sUrl)}">Sao chép</button>
-          </td>
-        </tr>`;
-    }).join('');
-  } catch {
-    tbody.innerHTML = `<tr><td colspan="4" class="ml-empty text-danger">Không tải được danh sách liên kết.</td></tr>`;
   }
+
+  // Chế độ khách hoặc chưa nhập Token: hiển thị lịch sử link đã tạo trên trình duyệt này
+  renderRecentRows(getLocalHistory().slice(0, 5), true);
 }
 
 const recentBody = document.getElementById('recentBody');
@@ -74,7 +117,12 @@ if (recentBody) {
     }
     if (e.target.closest('a')) return;
     const row = e.target.closest('tr[data-code]');
-    if (row) window.location.href = `${CTX}/dashboard?detail=${encodeURIComponent(row.dataset.code)}`;
+    if (!row) return;
+    if (getAdminToken()) {
+      window.location.href = `${CTX}/dashboard?detail=${encodeURIComponent(row.dataset.code)}`;
+    } else {
+      copyText(shortUrlFor(row.dataset.code));
+    }
   });
 }
 
@@ -114,6 +162,14 @@ if (shortenForm) {
         showToast(data.error || 'Tạo liên kết thất bại', 'danger');
         return;
       }
+
+      saveLocalHistory({
+        shortCode: data.shortCode,
+        shortUrl: data.shortUrl,
+        originalUrl: data.originalUrl,
+        redirectType: data.redirectType,
+        createdAt: new Date().toISOString()
+      });
 
       const box = document.getElementById('resultBox');
       const link = document.getElementById('resultLink');

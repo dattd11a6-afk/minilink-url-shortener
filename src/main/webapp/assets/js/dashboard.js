@@ -77,17 +77,51 @@ function authFetch(url, options = {}) {
   if (token) headers['X-Admin-Token'] = token;
   return fetch(url, Object.assign({}, options, { headers }));
 }
+const EYE_OPEN_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const EYE_OFF_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>`;
 
 const adminTokenModal = new bootstrap.Modal(document.getElementById('adminTokenModal'));
+const adminTokenInput = document.getElementById('adminTokenInput');
+const toggleTokenVisBtn = document.getElementById('toggleTokenVisBtn');
+
+let authPromptShown = false;
+
+function resetTokenInputMask() {
+  adminTokenInput.type = 'password';
+  if (toggleTokenVisBtn) toggleTokenVisBtn.innerHTML = EYE_OPEN_SVG;
+}
+
+toggleTokenVisBtn?.addEventListener('click', () => {
+    const isHidden = adminTokenInput.type === 'password';
+    adminTokenInput.type = isHidden ? 'text':'password';
+    toggleTokenVisBtn.innerHTML = isHidden ? EYE_OFF_SVG:EYE_OPEN_SVG;
+});
+function promptAdminTokenOnce() {
+  if (authPromptShown) return;
+  authPromptShown = true;
+  adminTokenInput.value = getAdminToken();
+  resetTokenInputMask();
+  adminTokenModal.show();
+}
 
 document.getElementById('adminTokenBtn')?.addEventListener('click', () => {
-  document.getElementById('adminTokenInput').value = getAdminToken();
+  adminTokenInput.value = getAdminToken();
+  resetTokenInputMask();
   adminTokenModal.show();
+});
+
+document.getElementById('copyTokenBtn')?.addEventListener('click', () => {
+  const val = adminTokenInput.value.trim();
+  if (!val) {
+    showToast('Chưa có token để sao chép', 'danger');
+    return;
+  }
+  copyText(val, 'Đã sao chép Admin Token!');
 });
 
 document.getElementById('adminTokenForm')?.addEventListener('submit', (e) => {
   e.preventDefault();
-  const val = document.getElementById('adminTokenInput').value.trim();
+  const val = adminTokenInput.value.trim();
   if (val) {
     localStorage.setItem('ml_admin_token', val);
     showToast('Đã lưu Admin Token');
@@ -96,14 +130,17 @@ document.getElementById('adminTokenForm')?.addEventListener('submit', (e) => {
     showToast('Đã xóa Admin Token');
   }
   updateTokenBtnUI();
+  resetTokenInputMask();
   adminTokenModal.hide();
+  authPromptShown = false;
   syncAll();
 });
 
 document.getElementById('clearTokenBtn')?.addEventListener('click', () => {
-  document.getElementById('adminTokenInput').value = '';
+  adminTokenInput.value = '';
   localStorage.removeItem('ml_admin_token');
   updateTokenBtnUI();
+  resetTokenInputMask();
   adminTokenModal.hide();
   showToast('Đã xóa Admin Token');
   syncAll();
@@ -185,7 +222,8 @@ async function loadOverview() {
     }
     const res = await authFetch(`${CTX}/api/analytics/overview?${qs}`);
     if (res.status === 401) {
-      showToast('Thiếu hoặc sai ADMIN_TOKEN — bấm nút Token để nhập', 'danger');
+      showToast('Thiếu hoặc sai ADMIN_TOKEN - bấm nút Token để nhập', 'danger');
+      promptAdminTokenOnce();
       return;
     }
     if (!res.ok) throw new Error();
@@ -369,6 +407,7 @@ async function loadUrls(page = 1) {
     const res = await authFetch(`${CTX}/api/analytics/urls?${qs}`);
     if (res.status === 401) {
       tbody.innerHTML = `<tr><td colspan="8" class="ml-empty text-danger">Thiếu hoặc sai ADMIN_TOKEN. Bấm nút <strong>Token</strong> trên thanh menu để nhập.</td></tr>`;
+      promptAdminTokenOnce();
       return;
     }
     if (!res.ok) throw new Error();

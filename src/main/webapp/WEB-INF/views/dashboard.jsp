@@ -387,7 +387,7 @@
   </div>
 </div>
 
-<!-- Modal nhập Admin Token -->
+<!-- Modal nhập & xem Admin Token -->
 <div class="modal fade" id="adminTokenModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-sm modal-dialog-centered">
     <div class="modal-content rounded-4 border-0 shadow">
@@ -397,10 +397,22 @@
       </div>
       <form id="adminTokenForm" class="modal-body pt-3">
         <label for="adminTokenInput" class="form-label small text-secondary">
-          Nhập giá trị biến <code>ADMIN_TOKEN</code> đã đặt trên Render (để trống để xóa).
+          Nhập mã truy cập quản trị để mở khóa các chức năng thống kê và quản lý liên kết.
         </label>
-        <input id="adminTokenInput" type="password" class="form-control form-control-sm mb-3"
-               placeholder="Dán token bí mật..." autocomplete="off">
+        <div class="input-group input-group-sm mb-3">
+          <input id="adminTokenInput" type="password" class="form-control"
+                 placeholder="Dán token bí mật..." autocomplete="off">
+          <button id="toggleTokenVisBtn" type="button" class="btn btn-outline-secondary"
+                            aria-label="Hiện/ẩn token" title="Hiện/ẩn token">
+                      <!-- Mắt mở (mặc định đang ẩn mật khẩu) -->
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                           stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                      </svg>
+                    </button>
+          <button id="copyTokenBtn" type="button" class="btn btn-outline-secondary" title="Sao chép">Copy</button>
+        </div>
         <div class="d-flex justify-content-end gap-2">
           <button type="button" id="clearTokenBtn" class="btn btn-sm btn-light border px-3 rounded-3">Xóa</button>
           <button type="submit" class="btn btn-sm btn-ml px-3">Lưu token</button>
@@ -414,6 +426,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="<%= ctx %>/assets/js/dashboard.js?v=10"></script>
+<script src="<%= ctx %>/assets/js/dashboard.js?v=13"></script>
 </body>
 </html>

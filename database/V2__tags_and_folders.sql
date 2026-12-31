@@ -19,4 +19,4 @@ CREATE TABLE IF NOT EXISTS url_tags (
 
 -- Rollback khi cần:
 -- DROP TABLE IF EXISTS url_tags;
--- DROP TABLE IF EXISTS tags;
+-- DROP TABLE IF EXISTS tags;url_tagsurl_tags
